@@ -18,7 +18,7 @@ jobs:
           java-version: 17
       - name: Criar app
         run: |
-          mkdir www && cp index.html lojas.html www/
+          mkdir www && cp index.html www/
           npm init -y
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap init "Painel Rastreador" com.nrsystems.painel --web-dir www
@@ -63,3 +63,29 @@ jobs:
           for n,s in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
               p=r+"mipmap-"+n+"/"
               os.makedirs(p,exist_ok=True)
+              mask(False).resize((s,s)).save(p+"ic_launcher.png")
+              mask(True).resize((s,s)).save(p+"ic_launcher_round.png")
+          PY
+      - name: Gerar APK
+        run: |
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/init.gradle <<'EOF'
+          allprojects {
+            buildscript { repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } } }
+            repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } }
+          }
+          EOF
+          cd android
+          chmod +x gradlew
+          ok=0
+          for i in 1 2 3 4; do
+            if ./gradlew assembleDebug --no-daemon; then ok=1; break; fi
+            sleep 60
+          done
+          [ $ok = 1 ]
+      - name: Publicar APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Painel-Rastreador.apk
+          gh release create "apk-${{ github.run_number }}" Painel-Rastreador.apk --title "APK ${{ github.run_number }}" --notes "App pronto para instalar"
